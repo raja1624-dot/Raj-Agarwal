@@ -471,7 +471,7 @@ export default function App() {
       <AnimatePresence>
         {showConfetti && (
           <div className="fixed inset-0 pointer-events-none overflow-hidden z-50">
-            {[...Array(20)].map((_, i) => (
+            {[...Array(60)].map((_, i) => (
               <motion.div
                 key={i}
                 initial={{ 
@@ -481,12 +481,19 @@ export default function App() {
                   scale: Math.random() * 0.5 + 0.5
                 }}
                 animate={{ 
-                  top: '120%', 
-                  rotate: 720,
-                  left: `${Math.random() * 100}%` 
+                  top: '110%', 
+                  rotate: 720 + Math.random() * 1000,
+                  x: [0, (Math.random() - 0.5) * 200, (Math.random() - 0.5) * 400]
                 }}
-                transition={{ duration: 2, ease: "linear" }}
-                className={`absolute w-3 h-3 rounded-sm ${i % 2 === 0 ? 'bg-cyan-500' : 'bg-fuchsia-500'} shadow-[0_0_10px_currentColor]`}
+                transition={{ 
+                  duration: 2 + Math.random() * 2, 
+                  ease: [0.11, 0, 0.5, 0],
+                  x: { duration: 2 + Math.random() * 2, ease: "easeInOut" }
+                }}
+                className={`absolute w-3 h-3 ${Math.random() > 0.5 ? 'rounded-full' : 'rounded-sm'} shadow-[0_0_10px_currentColor]`}
+                style={{ 
+                  backgroundColor: ['#22d3ee', '#d946ef', '#a3e635', '#facc15', '#ffffff'][i % 5] 
+                }}
               />
             ))}
           </div>
