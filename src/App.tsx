@@ -22,6 +22,8 @@ import {
 
 type Choice = 'rock' | 'paper' | 'scissors';
 type GameResult = 'win' | 'lose' | 'draw' | null;
+type ScoringMode = 'firstTo5' | 'continuous';
+type GameStatus = 'playing' | 'finished';
 
 const CHOICES: Choice[] = ['rock', 'paper', 'scissors'];
 
@@ -117,6 +119,11 @@ export default function App() {
     return saved ? parseInt(saved, 10) : 0;
   });
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('easy');
+  const [scoringMode, setScoringMode] = useState<ScoringMode>(() => {
+    const saved = localStorage.getItem('rps-scoring-mode');
+    return (saved as ScoringMode) || 'continuous';
+  });
+  const [gameStatus, setGameStatus] = useState<GameStatus>('playing');
   const [playerHistory, setPlayerHistory] = useState<Choice[]>([]);
   const [playerChoice, setPlayerChoice] = useState<Choice | null>(null);
   const [computerChoice, setComputerChoice] = useState<Choice | null>(null);
@@ -128,7 +135,8 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('rps-player-score', playerScore.toString());
     localStorage.setItem('rps-computer-score', computerScore.toString());
-  }, [playerScore, computerScore]);
+    localStorage.setItem('rps-scoring-mode', scoringMode);
+  }, [playerScore, computerScore, scoringMode]);
 
   const getComputerChoice = (playerMove: Choice): Choice => {
     if (difficulty === 'easy') {
@@ -174,7 +182,7 @@ export default function App() {
   };
 
   const handleChoice = (choice: Choice) => {
-    if (isBattling) return;
+    if (isBattling || gameStatus === 'finished') return;
     
     playSound('click', muted);
     setPlayerChoice(choice);
@@ -196,16 +204,28 @@ export default function App() {
         setIsBattling(false);
         setPlayerHistory(prev => [...prev, choice].slice(-20)); // Keep last 20 moves
         
+        let newPlayerScore = playerScore;
+        let newComputerScore = computerScore;
+
         if (gameResult === 'win') {
-          setPlayerScore(s => s + 1);
+          newPlayerScore = playerScore + 1;
+          setPlayerScore(newPlayerScore);
           playSound('win', muted);
           setShowConfetti(true);
           setTimeout(() => setShowConfetti(false), 2000);
         } else if (gameResult === 'lose') {
-          setComputerScore(s => s + 1);
+          newComputerScore = computerScore + 1;
+          setComputerScore(newComputerScore);
           playSound('lose', muted);
         } else {
           playSound('draw', muted);
+        }
+
+        // Check for end of game in 'first to 5' mode
+        if (scoringMode === 'firstTo5') {
+          if (newPlayerScore === 5 || newComputerScore === 5) {
+            setGameStatus('finished');
+          }
         }
       }
     }, 400); // Shake speed
@@ -218,6 +238,7 @@ export default function App() {
     setPlayerChoice(null);
     setComputerChoice(null);
     setResult(null);
+    setGameStatus('playing');
     setPlayerHistory([]);
     localStorage.removeItem('rps-player-score');
     localStorage.removeItem('rps-computer-score');
@@ -269,6 +290,22 @@ export default function App() {
             <span className="text-[200px] md:text-[280px] font-black text-white/[0.02] italic select-none uppercase tracking-tighter">Battle</span>
           </div>
 
+          {/* Stalemate Overlay */}
+          <AnimatePresence>
+            {result === 'draw' && !isBattling && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.5 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 1.5 }}
+                className="absolute inset-x-0 flex items-center justify-center z-20 pointer-events-none"
+              >
+                <div className="bg-white/10 backdrop-blur-md border border-white/20 px-6 py-2 rounded-full shadow-[0_0_30px_rgba(255,255,255,0.1)]">
+                  <span className="text-xl font-black italic uppercase tracking-[0.3em] text-white">Stalemate</span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {/* Player Side */}
           <HandContainer 
             side="left" 
@@ -319,25 +356,97 @@ export default function App() {
           </div>
 
           <div className="flex flex-col items-center gap-4">
-            <div className="flex items-center gap-2 bg-white/5 px-3 py-1 rounded-full border border-white/10">
-              <span className="text-[9px] font-mono uppercase tracking-widest text-gray-500">Tier:</span>
-              {(['easy', 'medium', 'hard'] as const).map((lvl) => (
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <div className="flex items-center gap-2 bg-white/5 px-3 py-1 rounded-full border border-white/10">
+                <span className="text-[9px] font-mono uppercase tracking-widest text-gray-500">Tier:</span>
+                {(['easy', 'medium', 'hard'] as const).map((lvl) => (
+                  <button
+                    key={lvl}
+                    onClick={() => { playSound('click', muted); setDifficulty(lvl); }}
+                    className={`text-[9px] font-bold uppercase tracking-tighter transition-colors ${difficulty === lvl ? 'text-cyan-400' : 'text-white/20 hover:text-white/60'}`}
+                  >
+                    {lvl}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 bg-white/5 px-3 py-1 rounded-full border border-white/10">
+                <span className="text-[9px] font-mono uppercase tracking-widest text-gray-500">Mode:</span>
                 <button
-                  key={lvl}
-                  onClick={() => { playSound('click', muted); setDifficulty(lvl); }}
-                  className={`text-[9px] font-bold uppercase tracking-tighter transition-colors ${difficulty === lvl ? 'text-cyan-400' : 'text-white/20 hover:text-white/60'}`}
+                  onClick={() => { playSound('click', muted); setScoringMode('continuous'); }}
+                  className={`text-[9px] font-bold uppercase tracking-tighter transition-colors ${scoringMode === 'continuous' ? 'text-fuchsia-400' : 'text-white/20 hover:text-white/60'}`}
                 >
-                  {lvl}
+                  Endless
                 </button>
-              ))}
+                <div className="w-px h-2 bg-white/10" />
+                <button
+                  onClick={() => { playSound('click', muted); setScoringMode('firstTo5'); }}
+                  className={`text-[9px] font-bold uppercase tracking-tighter transition-colors ${scoringMode === 'firstTo5' ? 'text-fuchsia-400' : 'text-white/20 hover:text-white/60'}`}
+                >
+                  First to 5
+                </button>
+              </div>
             </div>
             
             <div className="flex items-center gap-2 text-[10px] text-white/20 uppercase tracking-[0.3em]">
               <div className={`w-1.5 h-1.5 rounded-full ${isBattling ? 'bg-yellow-400 animate-pulse' : 'bg-cyan-400'}`}></div>
-              <span>Session ID: {difficulty.slice(0, 1).toUpperCase()}-{(playerHistory.length + 1).toString().padStart(2, '0')}</span>
+              <span>Session ID: {difficulty.slice(0, 1).toUpperCase()}-{scoringMode === 'firstTo5' ? 'F5' : 'EN'}-{(playerHistory.length + 1).toString().padStart(2, '0')}</span>
             </div>
           </div>
         </div>
+
+        {/* Game Over Overlay */}
+        <AnimatePresence>
+          {gameStatus === 'finished' && (
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-50 bg-[#050510]/90 backdrop-blur-xl flex flex-col items-center justify-center p-8 text-center"
+            >
+              <motion.div
+                initial={{ scale: 0.8, y: 20 }}
+                animate={{ scale: 1, y: 0 }}
+                className="max-w-md w-full space-y-8"
+              >
+                <div className="inline-flex p-4 rounded-full bg-white/5 border border-white/10 mb-4">
+                  <Trophy className={`w-12 h-12 ${playerScore >= 5 ? 'text-yellow-400 drop-shadow-[0_0_15px_#facc15]' : 'text-gray-600'}`} />
+                </div>
+                
+                <div className="space-y-4">
+                  <h2 className="text-6xl font-black italic tracking-tighter uppercase">
+                    {playerScore >= 5 ? (
+                      <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-fuchsia-500 italic">Domination</span>
+                    ) : (
+                      <span className="text-white/40">Defeat</span>
+                    )}
+                  </h2>
+                  <p className="text-gray-400 font-mono text-xs uppercase tracking-[0.4em]">
+                    {playerScore >= 5 ? 'You have surpassed the machine.' : 'The system has optimized your tactics.'}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4 py-8">
+                  <div className="bg-white/5 p-6 rounded-3xl border border-white/10">
+                    <span className="block text-[10px] uppercase tracking-widest text-white/40 mb-2">Final Score</span>
+                    <span className="text-4xl font-black">{playerScore}</span>
+                  </div>
+                  <div className="bg-white/5 p-6 rounded-3xl border border-white/10">
+                    <span className="block text-[10px] uppercase tracking-widest text-white/40 mb-2">CPU Score</span>
+                    <span className="text-4xl font-black">{computerScore}</span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={resetGame}
+                  className="w-full bg-white text-black py-4 rounded-2xl font-black uppercase tracking-widest text-sm hover:bg-cyan-400 transition-colors"
+                >
+                  Initialize New Session
+                </button>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Side Labels */}
         <div className="hidden lg:flex absolute left-8 top-1/2 -translate-y-1/2 [writing-mode:vertical-rl] rotate-180 items-center gap-4 pointer-events-none">
@@ -410,20 +519,25 @@ function HandContainer({ side, isBattling, choice, result, label }: {
 }) {
   const isLoss = (side === 'left' && result === 'lose') || (side === 'right' && result === 'win');
   const isWin = (side === 'left' && result === 'win') || (side === 'right' && result === 'lose');
-  const accentColor = side === 'left' ? 'text-cyan-400 drop-shadow-[0_0_15px_rgba(34,211,238,0.5)]' : 'text-fuchsia-400 drop-shadow-[0_0_15px_rgba(217,70,239,0.5)]';
+  const isDraw = result === 'draw';
+  
+  const accentColor = side === 'left' 
+    ? 'text-cyan-400 drop-shadow-[0_0_15px_rgba(34,211,238,0.5)]' 
+    : 'text-fuchsia-400 drop-shadow-[0_0_15px_rgba(217,70,239,0.5)]';
 
   return (
     <div className="flex flex-col items-center gap-8 z-10 group">
       <div className={`
         relative w-52 h-64 md:w-64 md:h-80 rounded-[40px] bg-gradient-to-b from-white/10 to-transparent border-t border-white/20 flex items-center justify-center overflow-hidden transition-all duration-500
         ${isWin ? 'shadow-[0_0_40px_rgba(34,211,238,0.1)]' : ''}
+        ${isDraw ? 'border-white/40 shadow-[0_0_20px_rgba(255,255,255,0.05)]' : ''}
       `}>
         {/* Choice glow */}
         {(isBattling || choice) && (
           <motion.div 
             initial={{ opacity: 0 }}
             animate={{ opacity: 0.5 }}
-            className={`absolute inset-0 blur-3xl ${side === 'left' ? 'bg-cyan-500/20' : 'bg-fuchsia-500/20'}`} 
+            className={`absolute inset-0 blur-3xl ${isDraw ? 'bg-white/10' : side === 'left' ? 'bg-cyan-500/20' : 'bg-fuchsia-500/20'}`} 
           />
         )}
 
@@ -431,11 +545,11 @@ function HandContainer({ side, isBattling, choice, result, label }: {
           animate={isBattling ? {
             y: [-15, 15, -15],
             rotate: side === 'left' ? [-5, 5, -5] : [5, -5, 5]
-          } : (isWin ? { scale: 1.1 } : isLoss ? { scale: 0.9, opacity: 0.3 } : {})}
-          transition={isBattling ? { repeat: Infinity, duration: 0.4 } : { duration: 0.3 }}
+          } : isWin ? { scale: 1.1 } : isLoss ? { scale: 0.9, opacity: 0.3 } : isDraw ? { scale: [1, 1.05, 1], rotate: [0, -2, 2, 0] } : {}}
+          transition={isBattling ? { repeat: Infinity, duration: 0.4 } : isDraw ? { duration: 0.4, repeat: 1 } : { duration: 0.3 }}
           className={`
             z-10 flex items-center justify-center transition-all duration-500
-            ${!choice && !isBattling ? 'text-white/10' : accentColor}
+            ${!choice && !isBattling ? 'text-white/10' : isDraw ? 'text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]' : accentColor}
             ${side === 'right' ? '-scale-x-100' : ''}
           `}
         >
